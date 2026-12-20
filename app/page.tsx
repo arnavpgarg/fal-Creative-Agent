@@ -108,7 +108,8 @@ export default function Home() {
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
-  const [chats, setChats] = useState<SavedChat[]>(loadChats);
+  const [chats, setChats] = useState<SavedChat[]>([]);
+  const [loaded, setLoaded] = useState(false); // true once saved chats are read from localStorage
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [view, setView] = useState<string | null>(null); // image URL enlarged
@@ -159,8 +160,16 @@ export default function Home() {
     if (activeId === id) newChat();
   }
 
+  // Read saved chats from localStorage only after mount, so server and client
+  // start from the same (empty) state. Flip `loaded` so saves are gated.
+  useEffect(() => {
+    setChats(loadChats());
+    setLoaded(true);
+  }, []);
+
   // Persist the active chat whenever its entries settle (no pending response).
   useEffect(() => {
+    if (!loaded) return; // never overwrite saved chats from the empty initial state
     if (entries.length === 0 || !chatIdRef.current || busy) return;
     if (entries.some((e) => e.role === "agent" && e.pending !== false)) return;
     const id = chatIdRef.current;
@@ -174,7 +183,7 @@ export default function Home() {
       saveChats(next);
       return next;
     });
-  }, [entries, busy]);
+  }, [entries, busy, loaded]);
 
   function pickFile(file: File | undefined | null) {
     setUploadError(null);
@@ -420,7 +429,7 @@ export default function Home() {
                 </button>
               </div>
             ))}
-            {chats.length === 0 && <p className="px-3 py-2 text-xs text-zinc-400 dark:text-zinc-600">No chats yet</p>}
+            {loaded && chats.length === 0 && <p className="px-3 py-2 text-xs text-zinc-400 dark:text-zinc-600">No chats yet</p>}
           </div>
         </aside>
       </div>
