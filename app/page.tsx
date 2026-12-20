@@ -1,44 +1,110 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { STAGES } from "@/lib/agent/types";
 import type { AgentSnapshot } from "@/lib/agent/types";
 
 type Entry =
-  | { role: "user"; text: string }
-  | { role: "agent"; snapshot: AgentSnapshot; pending?: boolean };
+  | { role: "user"; text: string; image?: string }
+  | { role: "agent"; snapshot: AgentSnapshot; pending?: boolean; startedAt?: number };
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+// When the agent doesn't report progress (real fal agent), estimate it from
+// elapsed time: ease toward ~90%, the server jumps to 100 on done.
+const estimatedProgress = (elapsedMs: number) => 90 * (1 - Math.exp(-elapsedMs / 6000));
+
+function ProgressCard({ snapshot, startedAt, now }: { snapshot: AgentSnapshot; startedAt: number; now: number }) {
+  const elapsed = Math.max(0, Math.round((now - startedAt) / 1000));
+  const progress = snapshot.progress;
+  const pct = progress !== undefined ? Math.min(100, progress) : Math.round(estimatedProgress(now - startedAt));
+  const stageIndex = snapshot.stage ? STAGES.indexOf(snapshot.stage) : -1;
+  const label = snapshot.stage ?? snapshot.text ?? "Working…";
+
+  return (
+    <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="flex items-center justify-between text-sm">
+        <span className="font-medium text-zinc-800 dark:text-zinc-200">{label}</span>
+        <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{elapsed}s</span>
+      </div>
+      <div
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+      >
+        <div className="h-full rounded-full bg-zinc-900 transition-all dark:bg-zinc-100" style={{ width: `${pct}%` }} />
+      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400">
+        {STAGES.map((stage, i) => (
+          <li key={stage} className={i === stageIndex ? "font-medium text-zinc-800 dark:text-zinc-200" : i < stageIndex ? "text-zinc-400 dark:text-zinc-500" : ""}>
+            {i < stageIndex ? "✓ " : ""}
+            {stage}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [answerDraft, setAnswerDraft] = useState("");
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
   const conversationId = useRef<string | undefined>(undefined);
   const lastPrompt = useRef("");
+  const lastImage = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function pickFile(file: File | undefined | null) {
+    setUploadError(null);
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      setUploadError("That file isn't a supported image. Use JPG, PNG, or WebP.");
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      setUploadError("That image is too large. Keep it under 5 MB.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setAttachedImage(reader.result as string);
+    reader.readAsDataURL(file);
+  }
 
   // Update (or append) the agent entry for the current turn in place, so each
   // streamed snapshot replaces the previous text/media.
-  const upsertAgent = (snapshot: AgentSnapshot, pending: boolean) => {
+  const upsertAgent = (snapshot: AgentSnapshot, pending: boolean, startedAt: number) => {
     setEntries((prev) => {
       const last = prev[prev.length - 1];
       if (last && last.role === "agent") {
-        return [...prev.slice(0, -1), { role: "agent", snapshot, pending }];
+        return [...prev.slice(0, -1), { role: "agent", snapshot, pending, startedAt }];
       }
-      return [...prev, { role: "agent", snapshot, pending }];
+      return [...prev, { role: "agent", snapshot, pending, startedAt }];
     });
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   };
 
-  async function send(text: string, answer?: string) {
+  async function send(text: string, answer?: string, image?: string | null) {
     lastPrompt.current = text;
+    lastImage.current = image ?? null;
     const body: Record<string, string> = { prompt: text };
     if (answer !== undefined) body.answer = answer;
+    if (lastImage.current) body.imageUrl = lastImage.current;
     if (conversationId.current) body.conversationId = conversationId.current;
 
+    const startedAt = Date.now();
     setEntries((prev) => [
       ...prev,
-      { role: "user", text: answer ?? text },
-      { role: "agent", pending: true, snapshot: { status: "working", text: "", media: [], conversationId: "" } },
+      { role: "user", text: answer ?? text, image: lastImage.current ?? undefined },
+      { role: "agent", pending: true, snapshot: { status: "working", text: "", media: [], conversationId: "" }, startedAt },
     ]);
     setBusy(true);
 
@@ -66,19 +132,21 @@ export default function Home() {
           const snapshot = JSON.parse(line) as AgentSnapshot;
           if (snapshot.conversationId) conversationId.current = snapshot.conversationId;
           if (snapshot.status !== "working") terminal = true; // done, error or needs_input all end the request
-          upsertAgent(snapshot, !terminal);
+          upsertAgent(snapshot, !terminal, startedAt);
         }
       }
       if (!terminal) {
         upsertAgent(
           { status: "error", text: "", media: [], error: "The response ended unexpectedly. Please try again.", conversationId: conversationId.current ?? "" },
           false,
+          startedAt,
         );
       }
     } catch {
       upsertAgent(
         { status: "error", text: "", media: [], error: "Couldn't reach the agent. Check your connection and try again.", conversationId: conversationId.current ?? "" },
         false,
+        startedAt,
       );
     } finally {
       setBusy(false);
@@ -88,6 +156,13 @@ export default function Home() {
   const active = entries[entries.length - 1];
   const agent = active?.role === "agent" ? active : undefined;
   const waiting = agent?.snapshot.status === "needs_input";
+
+  // Tick the elapsed-time counter while a response is in flight.
+  useEffect(() => {
+    if (!busy) return;
+    const id = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [busy]);
 
   return (
     <main className="flex h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
@@ -102,16 +177,21 @@ export default function Home() {
           )}
           {entries.map((entry, i) =>
             entry.role === "user" ? (
-              <div key={i} className="self-end rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
-                {entry.text}
+              <div key={i} className="flex flex-col items-end gap-1 self-end">
+                {entry.image && (
+                  <img src={entry.image} alt="attached" className="h-32 w-32 rounded-lg object-cover" />
+                )}
+                <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
+                  {entry.text}
+                </div>
               </div>
             ) : (
               <div key={i} className="self-start w-full rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 {entry.snapshot.text && (
                   <p className="whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">{entry.snapshot.text}</p>
                 )}
-                {entry.pending !== false && entry.snapshot.status === "working" && !entry.snapshot.text && (
-                  <p className="text-sm text-zinc-400">Working…</p>
+                {entry.pending !== false && entry.snapshot.status === "working" && (
+                  <ProgressCard snapshot={entry.snapshot} startedAt={entry.startedAt ?? 0} now={now} />
                 )}
 
                 {entry.snapshot.media.length > 0 && (
@@ -194,10 +274,49 @@ export default function Home() {
           const text = prompt.trim();
           if (!text || busy || waiting) return;
           setPrompt("");
-          void send(text);
+          const image = attachedImage;
+          setAttachedImage(null);
+          setUploadError(null);
+          void send(text, undefined, image);
         }}
       >
-        <div className="mx-auto flex max-w-2xl gap-2 px-4 py-3">
+        <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+          {attachedImage && (
+            <div className="relative mb-2 inline-block">
+              <img src={attachedImage} alt="attachment preview" className="h-24 w-24 rounded-lg object-cover" />
+              <button
+                type="button"
+                onClick={() => setAttachedImage(null)}
+                aria-label="Remove attached image"
+                className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-xs text-white hover:bg-zinc-900 dark:bg-zinc-300 dark:text-zinc-900"
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {uploadError && <p className="mb-2 text-xs text-red-600 dark:text-red-400">{uploadError}</p>}
+        </div>
+        <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={waiting || busy}
+            aria-label="Attach an image"
+            title="Attach an image (JPG, PNG, WebP, max 5 MB)"
+            className="rounded-xl border border-zinc-300 px-3 py-2.5 text-sm hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Attach
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              pickFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}

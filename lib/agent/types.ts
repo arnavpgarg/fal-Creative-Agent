@@ -4,8 +4,13 @@ export type AgentSnapshot = {
   media: { kind: "image" | "video"; url: string }[];
   question?: { id: string; text: string; options?: string[] };
   error?: string;
+  progress?: number; // 0-100, optional (the real fal agent doesn't provide it)
+  stage?: string;
   conversationId: string;
 };
+
+// Stage names shared by the mock agent and the progress card in the UI.
+export const STAGES = ["Understanding your request", "Planning", "Generating", "Finalizing"];
 
 export type AgentInput = {
   prompt: string;

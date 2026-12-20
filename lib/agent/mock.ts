@@ -1,41 +1,40 @@
-import { AgentInput, AgentSnapshot } from "./types";
+import { AgentInput, AgentSnapshot, STAGES } from "./types";
+
+// Mock timing constants: how long each request kind takes before its final snapshot.
+const IMAGE_TOTAL_MS = 9000; // image requests: ~8-10s
+const VIDEO_TOTAL_MS = 22000; // video requests: ~20-25s
+const ASK_TOTAL_MS = 3000; // "ask" flow: short progress before the question
+const FAIL_AT_PROGRESS = 40; // "fail" flow fails partway, around 40%
+const TICK_MS = 1000; // one working snapshot per second
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot> {
   const conversationId = input.conversationId || `mock-${Date.now()}`;
-  const isVideo = input.prompt.toLowerCase().includes("video");
-  const isAsk = input.prompt.toLowerCase().includes("ask");
-  const isFail = input.prompt.toLowerCase().includes("fail");
+  const lower = input.prompt.toLowerCase();
+  const isVideo = lower.includes("video");
+  const isFail = lower.includes("fail");
+  const isAsk = lower.includes("ask");
 
-  // Initial thinking
-  yield {
-    status: "working",
-    text: "Analyzing your request...",
-    media: [],
-    conversationId,
-  };
-  await sleep(600);
+  // Answering a question skips the understanding stage; the question flow is short.
+  const stages = input.answer ? STAGES.slice(1) : STAGES;
+  const total = isFail ? IMAGE_TOTAL_MS : isVideo ? VIDEO_TOTAL_MS : isAsk && !input.answer ? ASK_TOTAL_MS : IMAGE_TOTAL_MS;
+  const ticks = Math.max(2, Math.round(total / TICK_MS));
 
-  if (isFail) {
-    yield {
-      status: "error",
-      text: "Failed to process request.",
-      media: [],
-      error: "Mock failure triggered by prompt",
-      conversationId,
-    };
-    return;
+  yield { status: "working", text: "", media: [], stage: stages[0], progress: 0, conversationId };
+
+  for (let t = 1; t <= ticks; t++) {
+    await sleep(TICK_MS);
+    const progress = Math.min(100, Math.round((t / ticks) * 100));
+    if (isFail && progress >= FAIL_AT_PROGRESS) {
+      yield { status: "error", text: "", media: [], error: "Mock failure triggered by prompt", conversationId };
+      return;
+    }
+    const idx = Math.min(stages.length - 1, Math.floor((t / (ticks + 1)) * stages.length));
+    yield { status: "working", text: "", media: [], stage: stages[idx], progress, conversationId };
   }
 
   if (isAsk && !input.answer) {
-    yield {
-      status: "working",
-      text: "Thinking about options...",
-      media: [],
-      conversationId,
-    };
-    await sleep(600);
     yield {
       status: "needs_input",
       text: "I need more information to proceed.",
@@ -45,42 +44,21 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
         text: "What style would you like?",
         options: ["Cinematic", "Abstract", "Realistic"],
       },
+      progress: 100,
       conversationId,
     };
     return;
   }
 
-  yield {
-    status: "working",
-    text: input.answer ? `Got it, generating with ${input.answer} style...` : "Generating your creative content...",
-    media: [],
-    conversationId,
-  };
-  await sleep(600);
-
   if (input.imageUrl) {
-    yield {
-      status: "done",
-      text: "Here is your edited image based on the input.",
-      media: [{ kind: "image", url: input.imageUrl }],
-      conversationId,
-    };
+    yield { status: "done", text: "Here is your edited image based on the input.", media: [{ kind: "image", url: input.imageUrl }], progress: 100, conversationId };
     return;
   }
 
   if (isVideo) {
-    yield {
-      status: "done",
-      text: "I've created a video for you.",
-      media: [{ kind: "video", url: "/mock/sample.mp4" }],
-      conversationId,
-    };
-  } else {
-    yield {
-      status: "done",
-      text: "Here is the image I generated.",
-      media: [{ kind: "image", url: "/mock/sample.jpg" }],
-      conversationId,
-    };
+    yield { status: "done", text: "I've created a video for you.", media: [{ kind: "video", url: "/mock/sample.mp4" }], progress: 100, conversationId };
+    return;
   }
+
+  yield { status: "done", text: "Here is the image I generated.", media: [{ kind: "image", url: "/mock/sample.jpg" }], progress: 100, conversationId };
 }
