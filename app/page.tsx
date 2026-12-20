@@ -239,12 +239,14 @@ export default function Home() {
     stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
   };
 
-  // Grow the prompt box with the text, capped at ~5 lines.
+  // Grow the prompt box with the text, capped at ~5 lines; the scrollbar
+  // only appears once the text genuinely overflows that cap.
   useEffect(() => {
     const el = promptRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 140) + "px"; // ~5 lines at leading-6
+    el.style.overflowY = el.scrollHeight > 140 ? "auto" : "hidden";
   }, [prompt]);
 
   // Close the media lightbox with Escape.
@@ -622,11 +624,13 @@ export default function Home() {
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={waiting || busy}
-            aria-label="Attach an image"
+            aria-label="Attach image"
             title="Attach an image (JPG, PNG, WebP, max 5 MB)"
-            className={"shrink-0 rounded-xl border border-zinc-300 px-3 py-2.5 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
+            className={"flex shrink-0 items-center rounded-xl border border-zinc-300 px-3 py-2.5 text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 " + FOCUS}
           >
-            Attach
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+            </svg>
           </button>
           <input
             ref={fileRef}
@@ -651,7 +655,7 @@ export default function Home() {
             }}
             placeholder={waiting ? "Answer the question above first" : "Describe what you want to create…"}
             disabled={waiting}
-            className={"h-10 flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm leading-6 outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 " + FOCUS}
+            className={"h-10 flex-1 resize-none overflow-hidden rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm leading-6 outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 " + FOCUS}
           />
           <button
             type="submit"
