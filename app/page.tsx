@@ -15,6 +15,43 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 // elapsed time: ease toward ~90%, the server jumps to 100 on done.
 const estimatedProgress = (elapsedMs: number) => 90 * (1 - Math.exp(-elapsedMs / 6000));
 
+type SavedChat = {
+  id: string;
+  title: string;
+  conversationId?: string;
+  entries: Entry[];
+};
+
+const STORAGE_KEY = "fal-chats";
+
+// Corrupt or missing data falls back to an empty list rather than crashing.
+function loadChats(): SavedChat[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const data: unknown = JSON.parse(raw);
+    if (!Array.isArray(data)) return [];
+    return (data as SavedChat[]).filter(
+      (c) =>
+        c &&
+        typeof c.id === "string" &&
+        Array.isArray(c.entries) &&
+        c.entries.every((e) => (e.role === "user" ? typeof e.text === "string" : e.snapshot && Array.isArray(e.snapshot.media))),
+    );
+  } catch {
+    return [];
+  }
+}
+
+function saveChats(chats: SavedChat[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+  } catch (err) {
+    // Usually the 5MB quota (attached images are data URLs); keep going.
+    console.warn("Could not save chats to localStorage", err);
+  }
+}
+
 function ProgressCard({ snapshot, startedAt, now }: { snapshot: AgentSnapshot; startedAt: number; now: number }) {
   const elapsed = Math.max(0, Math.round((now - startedAt) / 1000));
   const progress = snapshot.progress;
@@ -57,11 +94,53 @@ export default function Home() {
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
+  const [chats, setChats] = useState<SavedChat[]>(loadChats);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const conversationId = useRef<string | undefined>(undefined);
   const lastPrompt = useRef("");
   const lastImage = useRef<string | null>(null);
+  const chatIdRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  function newChat() {
+    setActiveId(null);
+    setEntries([]);
+    setPrompt("");
+    setAttachedImage(null);
+    setUploadError(null);
+    conversationId.current = undefined;
+    lastPrompt.current = "";
+    lastImage.current = null;
+    chatIdRef.current = null;
+  }
+
+  function openChat(id: string) {
+    const chat = chats.find((c) => c.id === id);
+    if (!chat || busy) return;
+    setActiveId(id);
+    setEntries(chat.entries);
+    setPrompt("");
+    conversationId.current = chat.conversationId;
+    chatIdRef.current = id;
+  }
+
+  // Persist the active chat whenever its entries settle (no pending response).
+  useEffect(() => {
+    if (entries.length === 0 || !chatIdRef.current || busy) return;
+    if (entries.some((e) => e.role === "agent" && e.pending !== false)) return;
+    const id = chatIdRef.current;
+    const title = entries.find((e) => e.role === "user")?.text ?? "New chat";
+    const convo = conversationId.current;
+    setChats((prev) => {
+      const next = [
+        { id, title, conversationId: convo, entries },
+        ...prev.filter((c) => c.id !== id),
+      ];
+      saveChats(next);
+      return next;
+    });
+  }, [entries, busy]);
 
   function pickFile(file: File | undefined | null) {
     setUploadError(null);
@@ -101,6 +180,11 @@ export default function Home() {
     if (conversationId.current) body.conversationId = conversationId.current;
 
     const startedAt = Date.now();
+    // Assign this conversation an id on its first message so it persists to the sidebar.
+    if (!chatIdRef.current) {
+      chatIdRef.current = `chat-${Date.now()}`;
+      setActiveId(chatIdRef.current);
+    }
     setEntries((prev) => [
       ...prev,
       { role: "user", text: answer ?? text, image: lastImage.current ?? undefined },
@@ -165,18 +249,48 @@ export default function Home() {
   }, [busy]);
 
   return (
-    <main className="flex h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
-      <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef}>
-        <div className="mx-auto flex max-w-2xl flex-col gap-4">
-          {entries.length === 0 && (
+    <main className="flex h-screen bg-zinc-50 dark:bg-zinc-950">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:w-64">
+        <div className="p-3">
+          <button
+            type="button"
+            onClick={newChat}
+            disabled={busy}
+            className="w-full rounded-xl bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            New chat
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 pb-2">
+          {chats.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => openChat(c.id)}
+              disabled={busy}
+              className={
+                "block w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800 " +
+                (c.id === activeId ? "bg-zinc-100 font-medium dark:bg-zinc-800" : "")
+              }
+            >
+              {c.title || "New chat"}
+            </button>
+          ))}
+          {chats.length === 0 && <p className="px-3 py-2 text-xs text-zinc-400 dark:text-zinc-600">No chats yet</p>}
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef}>
+          <div className="mx-auto flex max-w-2xl flex-col gap-4">
+            {entries.length === 0 && (
             <p className="py-16 text-center text-sm text-zinc-500">
               Ask for an image, a video, or type{" "}
               <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">ask</code> to see options,{" "}
               <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">fail</code> for an error.
             </p>
           )}
-          {entries.map((entry, i) =>
-            entry.role === "user" ? (
+            {entries.map((entry, i) =>
+              entry.role === "user" ? (
               <div key={i} className="flex flex-col items-end gap-1 self-end">
                 {entry.image && (
                   <img src={entry.image} alt="attached" className="h-32 w-32 rounded-lg object-cover" />
@@ -263,11 +377,11 @@ export default function Home() {
                 )}
               </div>
             ),
-          )}
+            )}
+          </div>
         </div>
-      </div>
 
-      <form
+        <form
         className="border-t border-zinc-200 dark:border-zinc-800"
         onSubmit={(e) => {
           e.preventDefault();
@@ -333,6 +447,7 @@ export default function Home() {
           </button>
         </div>
       </form>
+      </div>
     </main>
   );
 }
