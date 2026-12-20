@@ -15,6 +15,20 @@ const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 // elapsed time: ease toward ~90%, the server jumps to 100 on done.
 const estimatedProgress = (elapsedMs: number) => 90 * (1 - Math.exp(-elapsedMs / 6000));
 
+const EXAMPLES = [
+  "A product photo of a blue ceramic mug",
+  "A 5-second video of waves at sunset",
+  "Make this photo look like a watercolor painting",
+  "A logo for a coffee shop",
+];
+
+// Shared keyboard-focus style so every control has a visible focus ring.
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500";
+
+// data: URLs (attached images) have no sensible filename to download as.
+const downloadName = (kind: string, url: string) =>
+  url.startsWith("data:") ? kind : (url.split("/").pop() ?? kind);
+
 type SavedChat = {
   id: string;
   title: string;
@@ -96,12 +110,18 @@ export default function Home() {
   const [now, setNow] = useState(0);
   const [chats, setChats] = useState<SavedChat[]>(loadChats);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [view, setView] = useState<string | null>(null); // image URL enlarged
   const conversationId = useRef<string | undefined>(undefined);
   const lastPrompt = useRef("");
   const lastImage = useRef<string | null>(null);
+  const imageUrlRef = useRef<string | null>(null); // URL sent to the agent (fal URL after upload)
   const chatIdRef = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const stickRef = useRef(true); // follow the bottom unless the user scrolled up
 
   function newChat() {
     setActiveId(null);
@@ -112,7 +132,10 @@ export default function Home() {
     conversationId.current = undefined;
     lastPrompt.current = "";
     lastImage.current = null;
+    imageUrlRef.current = null;
     chatIdRef.current = null;
+    setMobileNav(false);
+    stickRef.current = true;
   }
 
   function openChat(id: string) {
@@ -121,8 +144,19 @@ export default function Home() {
     setActiveId(id);
     setEntries(chat.entries);
     setPrompt("");
+    setMobileNav(false);
     conversationId.current = chat.conversationId;
     chatIdRef.current = id;
+    stickRef.current = true;
+  }
+
+  function deleteChat(id: string) {
+    setChats((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      saveChats(next);
+      return next;
+    });
+    if (activeId === id) newChat();
   }
 
   // Persist the active chat whenever its entries settle (no pending response).
@@ -154,7 +188,24 @@ export default function Home() {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => setAttachedImage(reader.result as string);
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
+      setAttachedImage(dataUrl);
+      imageUrlRef.current = dataUrl; // until the upload route gives a fal URL
+      try {
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Upload failed.");
+        imageUrlRef.current = data.url;
+      } catch (err) {
+        // The agent call will fall back to the data URL and surface the real error.
+        setUploadError(err instanceof Error ? err.message : "Couldn't upload the image.");
+      }
+    };
     reader.readAsDataURL(file);
   }
 
@@ -168,15 +219,42 @@ export default function Home() {
       }
       return [...prev, { role: "agent", snapshot, pending, startedAt }];
     });
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+    // Auto-scroll to the newest message unless the user scrolled up to read.
+    if (stickRef.current) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   };
+
+  // Follow the bottom only while the user is near it.
+  const onListScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+  };
+
+  // Grow the prompt box with the text, capped at ~5 lines.
+  useEffect(() => {
+    const el = promptRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 140) + "px"; // ~5 lines at leading-6
+  }, [prompt]);
+
+  // Close the media lightbox with Escape.
+  useEffect(() => {
+    if (!view) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setView(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view]);
 
   async function send(text: string, answer?: string, image?: string | null) {
     lastPrompt.current = text;
     lastImage.current = image ?? null;
     const body: Record<string, string> = { prompt: text };
     if (answer !== undefined) body.answer = answer;
-    if (lastImage.current) body.imageUrl = lastImage.current;
+    // Use the fal-uploaded URL for this send only, then forget it.
+    const imageUrl = imageUrlRef.current;
+    imageUrlRef.current = null;
+    if (imageUrl) body.imageUrl = imageUrl;
     if (conversationId.current) body.conversationId = conversationId.current;
 
     const startedAt = Date.now();
@@ -191,6 +269,8 @@ export default function Home() {
       { role: "agent", pending: true, snapshot: { status: "working", text: "", media: [], conversationId: "" }, startedAt },
     ]);
     setBusy(true);
+    stickRef.current = true;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
 
     try {
       const res = await fetch("/api/agent", {
@@ -234,8 +314,16 @@ export default function Home() {
       );
     } finally {
       setBusy(false);
+      // Focus returns to the prompt box after sending.
+      promptRef.current?.focus();
     }
   }
+
+  // Jump to the newest message when switching chats.
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activeId]);
 
   const active = entries[entries.length - 1];
   const agent = active?.role === "agent" ? active : undefined;
@@ -250,45 +338,96 @@ export default function Home() {
 
   return (
     <main className="flex h-screen bg-zinc-50 dark:bg-zinc-950">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:w-64">
-        <div className="p-3">
+      {/* Chat history: always visible on md+, a slide-over behind a menu button below. */}
+      <div className={mobileNav ? "fixed inset-0 z-40 flex md:static" : "hidden md:flex"}>
+        {mobileNav && <button type="button" aria-label="Close menu" onClick={() => setMobileNav(false)} className="absolute inset-0 bg-zinc-900/40 md:hidden" />}
+        <aside className="relative z-10 flex w-56 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 md:w-64">
+          <div className="flex items-center justify-between p-3">
+            <span className="text-base font-semibold">Chats</span>
+            <button type="button" aria-label="Close menu" onClick={() => setMobileNav(false)} className={"rounded-lg p-2 md:hidden " + FOCUS}>
+              ×
+            </button>
+          </div>
+          <div className="px-3 pb-2">
+            <button
+              type="button"
+              onClick={newChat}
+              disabled={busy}
+              className={"w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300 " + FOCUS}
+            >
+              New chat
+            </button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 pb-2">
+            {chats.map((c) => (
+              <div
+                key={c.id}
+                className={
+                  "group flex items-center rounded-lg " +
+                  (c.id === activeId ? "bg-zinc-200 dark:bg-zinc-700" : "hover:bg-zinc-100 dark:hover:bg-zinc-800")
+                }
+              >
+                <button
+                  type="button"
+                  onClick={() => openChat(c.id)}
+                  disabled={busy}
+                  aria-current={c.id === activeId ? "true" : undefined}
+                  className={"flex-1 truncate rounded-l-lg px-3 py-2 text-left text-sm disabled:opacity-50 " + (c.id === activeId ? "font-medium" : "") + FOCUS}
+                >
+                  {c.title || "New chat"}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Delete chat"
+                  onClick={() => deleteChat(c.id)}
+                  className={"rounded px-2 text-sm text-zinc-400 hover:text-red-500 dark:hover:text-red-400 " + FOCUS}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            {chats.length === 0 && <p className="px-3 py-2 text-xs text-zinc-400 dark:text-zinc-600">No chats yet</p>}
+          </div>
+        </aside>
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800">
           <button
             type="button"
-            onClick={newChat}
-            disabled={busy}
-            className="w-full rounded-xl bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+            aria-label="Open chat menu"
+            onClick={() => setMobileNav(true)}
+            className={"rounded-lg px-2 py-1 text-lg text-zinc-600 dark:text-zinc-300 md:hidden " + FOCUS}
           >
-            New chat
+            ☰
           </button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-2 pb-2">
-          {chats.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => openChat(c.id)}
-              disabled={busy}
-              className={
-                "block w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800 " +
-                (c.id === activeId ? "bg-zinc-100 font-medium dark:bg-zinc-800" : "")
-              }
-            >
-              {c.title || "New chat"}
-            </button>
-          ))}
-          {chats.length === 0 && <p className="px-3 py-2 text-xs text-zinc-400 dark:text-zinc-600">No chats yet</p>}
-        </div>
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef}>
+          <h1 className="text-sm font-semibold">Creative Studio</h1>
+        </header>
+        <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef} onScroll={onListScroll}>
           <div className="mx-auto flex max-w-2xl flex-col gap-4">
             {entries.length === 0 && (
-            <p className="py-16 text-center text-sm text-zinc-500">
-              Ask for an image, a video, or type{" "}
-              <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">ask</code> to see options,{" "}
-              <code className="rounded bg-zinc-200 px-1 dark:bg-zinc-800">fail</code> for an error.
-            </p>
-          )}
+              <div className="flex flex-col gap-4 py-12 text-center">
+                <h2 className="text-xl font-semibold">Creative Studio</h2>
+                <p className="mx-auto max-w-sm text-sm text-zinc-500 dark:text-zinc-400">
+                  Describe what you want — an image or a short video — and the agent creates it for you.
+                </p>
+                <div className="mx-auto flex max-w-md flex-col gap-2">
+                  {EXAMPLES.map((ex) => (
+                    <button
+                      key={ex}
+                      type="button"
+                      disabled={busy || waiting}
+                      onClick={() => {
+                        setPrompt(ex);
+                        promptRef.current?.focus();
+                      }}
+                      className={"rounded-lg border border-zinc-300 bg-white px-3 py-2 text-left text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800 " + FOCUS}
+                    >
+                      {ex}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {entries.map((entry, i) =>
               entry.role === "user" ? (
               <div key={i} className="flex flex-col items-end gap-1 self-end">
@@ -310,13 +449,33 @@ export default function Home() {
 
                 {entry.snapshot.media.length > 0 && (
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    {entry.snapshot.media.map((m, j) =>
-                      m.kind === "video" ? (
-                        <video key={j} src={m.url} controls className="h-fit w-full rounded-lg bg-black" />
-                      ) : (
-                        <img key={j} src={m.url} alt="generated media" className="h-fit w-full rounded-lg" />
-                      ),
-                    )}
+                    {entry.snapshot.media.map((m, j) => (
+                      <div key={j} className="flex flex-col gap-1">
+                        {m.kind === "video" ? (
+                          <video src={m.url} controls muted className="h-fit w-full rounded-lg bg-black" />
+                        ) : (
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            aria-label="View image larger"
+                            onClick={() => setView(m.url)}
+                            onKeyDown={(e) => e.key === "Enter" && setView(m.url)}
+                            className={"cursor-zoom-in overflow-hidden rounded-lg " + FOCUS}
+                          >
+                            <img src={m.url} alt="generated media" className="h-fit w-full rounded-lg" />
+                          </div>
+                        )}
+                        <a
+                          href={m.url}
+                          download={downloadName(m.kind, m.url)}
+                          target={m.kind === "video" ? "_blank" : undefined}
+                          rel={m.kind === "video" ? "noreferrer" : undefined}
+                          className={"text-xs text-zinc-500 underline hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 " + FOCUS}
+                        >
+                          Download
+                        </a>
+                      </div>
+                    ))}
                   </div>
                 )}
 
@@ -329,7 +488,7 @@ export default function Home() {
                           key={opt}
                           disabled={busy}
                           onClick={() => send(lastPrompt.current, opt)}
-                          className="rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                          className={"rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
                         >
                           {opt}
                         </button>
@@ -341,7 +500,7 @@ export default function Home() {
                         onChange={(e) => setAnswerDraft(e.target.value)}
                         placeholder="Or type a custom answer…"
                         disabled={busy}
-                        className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
+                        className={"flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 " + FOCUS}
                       />
                       <button
                         type="button"
@@ -351,7 +510,7 @@ export default function Home() {
                           setAnswerDraft("");
                           void send(lastPrompt.current, a);
                         }}
-                        className="rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+                        className={"rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
                       >
                         Send
                       </button>
@@ -369,7 +528,7 @@ export default function Home() {
                       type="button"
                       disabled={busy}
                       onClick={() => void send(lastPrompt.current)}
-                      className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900"
+                      className={"mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900 " + FOCUS}
                     >
                       Retry
                     </button>
@@ -382,6 +541,7 @@ export default function Home() {
         </div>
 
         <form
+        ref={formRef}
         className="border-t border-zinc-200 dark:border-zinc-800"
         onSubmit={(e) => {
           e.preventDefault();
@@ -391,6 +551,7 @@ export default function Home() {
           const image = attachedImage;
           setAttachedImage(null);
           setUploadError(null);
+          stickRef.current = true;
           void send(text, undefined, image);
         }}
       >
@@ -400,9 +561,12 @@ export default function Home() {
               <img src={attachedImage} alt="attachment preview" className="h-24 w-24 rounded-lg object-cover" />
               <button
                 type="button"
-                onClick={() => setAttachedImage(null)}
+                onClick={() => {
+                  setAttachedImage(null);
+                  imageUrlRef.current = null;
+                }}
                 aria-label="Remove attached image"
-                className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-xs text-white hover:bg-zinc-900 dark:bg-zinc-300 dark:text-zinc-900"
+                className={"absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-xs text-white hover:bg-zinc-900 dark:bg-zinc-300 dark:text-zinc-900 " + FOCUS}
               >
                 ×
               </button>
@@ -410,14 +574,14 @@ export default function Home() {
           )}
           {uploadError && <p className="mb-2 text-xs text-red-600 dark:text-red-400">{uploadError}</p>}
         </div>
-        <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 py-3">
+        <div className="mx-auto flex max-w-2xl items-end gap-2 px-4 py-3">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={waiting || busy}
             aria-label="Attach an image"
             title="Attach an image (JPG, PNG, WebP, max 5 MB)"
-            className="rounded-xl border border-zinc-300 px-3 py-2.5 text-sm hover:bg-zinc-100 disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            className={"shrink-0 rounded-xl border border-zinc-300 px-3 py-2.5 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
           >
             Attach
           </button>
@@ -431,22 +595,52 @@ export default function Home() {
               e.target.value = "";
             }}
           />
-          <input
+          <textarea
+            ref={promptRef}
             value={prompt}
+            rows={1}
             onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                formRef.current?.requestSubmit();
+              }
+            }}
             placeholder={waiting ? "Answer the question above first" : "Describe what you want to create…"}
             disabled={waiting}
-            className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500"
+            className={"h-10 flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm leading-6 outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 " + FOCUS}
           />
           <button
             type="submit"
             disabled={waiting || busy || !prompt.trim()}
-            className="rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+            className={"shrink-0 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
           >
             {busy ? "…" : "Send"}
           </button>
         </div>
       </form>
+      {/* Media lightbox: click the backdrop or press Escape to close. */}
+      {view && (
+        <div
+          role="dialog"
+          aria-label="Image preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4"
+          onClick={() => setView(null)}
+        >
+          <div className="max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
+            <img src={view} alt="generated media, enlarged" className="max-h-[80vh] max-w-full rounded-lg" />
+            <div className="mt-2 flex justify-end">
+              <a
+                href={view}
+                download={downloadName("image", view)}
+                className={"text-sm text-zinc-300 underline hover:text-white " + FOCUS}
+              >
+                Download
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
       </div>
     </main>
   );

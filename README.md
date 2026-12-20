@@ -18,6 +18,23 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Configuration
+
+Copy `.env.example` to `.env` and fill it in:
+
+| Variable | Description |
+| --- | --- |
+| `USE_MOCK` | `true` (default) — use the built-in mock agent, no key needed. `false` — use the real fal Agent SDK. |
+| `FAL_KEY` | Your fal API key (needs Agent access). Read server-side only, never sent to the browser. |
+
+To use the real agent, set `USE_MOCK=false` and add your `FAL_KEY` in `.env`.
+The app always falls back to the mock when `USE_MOCK` is `true` or `FAL_KEY`
+is missing, so it never crashes in dev.
+
+Uploaded images go to fal storage through the `/api/upload` route (which uses
+the server-side key); in mock mode the image is ignored and sample outputs are
+returned instead.
+
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More

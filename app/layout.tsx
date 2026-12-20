@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "fal-creative-agent",
-  description: "Ask an agent to create images and videos",
+  title: "Creative Studio — images and videos from a prompt",
+  description: "Describe what you want and an AI agent creates the image or short video for you.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

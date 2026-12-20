@@ -1,7 +1,9 @@
 import {
   createFalClient,
+  AgentProtocolError,
+  AgentRequestError,
+  ApiError,
   AgentResponseView,
-  AgentInputRequest,
   AgentRequest,
 } from "@fal-ai/client";
 import { AgentInput, AgentSnapshot } from "./types";
@@ -10,52 +12,81 @@ import { AgentInput, AgentSnapshot } from "./types";
 // forwarded to the browser.
 const fal = createFalClient({ credentials: process.env.FAL_KEY });
 
-/** Map the SDK's derived view onto our UI snapshot. */
+/** Upload an image to fal storage and return a URL the agent can reference. */
+export function uploadFileToFal(file: Blob): Promise<string> {
+  return fal.storage.upload(file);
+}
+
+/** One plain-language message per failure category; never a stack trace. */
+export function describeFalError(err: unknown): string {
+  const status =
+    err instanceof AgentRequestError || err instanceof ApiError
+      ? err.status
+      : undefined;
+  const msg = err instanceof Error ? err.message : String(err);
+  if (status === 401 || status === 403)
+    return "Your fal key is missing, invalid, or lacks Agent access. Check FAL_KEY.";
+  if (status === 402) return "Your fal account has no credits left for this task.";
+  if (status === 429) return "fal is rate-limited right now. Wait a moment and try again.";
+  if (status === 404)
+    return "fal no longer has that conversation. Start a new chat and try again.";
+  if (status === 400 || status === 422)
+    return `fal rejected the request: ${msg}`;
+  if (status !== undefined && status >= 500)
+    return "fal had a server problem. Try again in a moment.";
+  if (/timed?\s*out/i.test(msg))
+    return "The request to fal timed out. Try again, or keep the task smaller.";
+  // Network hiccups, aborts, or unexpected shapes: one short message.
+  return "Couldn't reach fal. Check your connection and try again.";
+}
+
+/** Map the SDK's derived view onto our UI snapshot (fields verified against the SDK types and fal docs). */
 function mapFalResponse(view: AgentResponseView): AgentSnapshot {
   const media: AgentSnapshot["media"] = [];
   for (const artifact of view.artifacts) {
-    if (artifact.kind !== "media") continue;
-    // shortcut: only image/video render in this UI; audio/3d are dropped.
-    const kind = artifact.media_type === "video" ? "video" : "image";
-    for (const file of artifact.files ?? []) {
-      media.push({ kind, url: file.url });
-    }
+    // shortcut: only image/video render in this UI; audio/3d/non-media are dropped.
+    const kind =
+      artifact.media_type === "video"
+        ? "video"
+        : artifact.media_type === "image"
+          ? "image"
+          : null;
+    if (!kind) continue;
+    for (const file of artifact.files ?? []) media.push({ kind, url: file.url });
   }
 
   let status: AgentSnapshot["status"] = "working";
-  const pending = view.pending_inputs;
+  let error: string | undefined;
+  const first = view.pending_inputs[0];
   if (view.status === "completed" || view.status === "incomplete") {
     status = "done";
   } else if (view.status === "failed" || view.status === "cancelled") {
     status = "error";
-  } else if (pending.length > 0) {
+    error = view.error?.message ?? "fal stopped this task without finishing.";
+  } else if (first?.kind === "clarification") {
     status = "needs_input";
+  } else if (first) {
+    // An approval step (e.g. paying for a video) needs the fal app; this UI can't approve.
+    status = "error";
+    error =
+      "fal wants you to approve a step (like paying for a video). Open this chat on fal.ai to continue.";
   }
 
   let question: AgentSnapshot["question"] | undefined;
-  if (status === "needs_input") {
+  if (status === "needs_input" && first?.kind === "clarification") {
+    const q = first.questions[0];
     // shortcut: only the first clarification question surfaces.
-    const req = pending[0] as AgentInputRequest;
-    const q =
-      req.kind === "clarification" && req.questions[0]
-        ? {
-            id: req.id,
-            text: req.questions[0].text,
-            options: req.questions[0].options.map((o) => o.label),
-          }
-        : undefined;
-    question = q;
+    question = q
+      ? { id: q.id, text: q.text, options: q.options.map((o) => o.label) }
+      : undefined;
   }
 
-  // TODO: the real artifact payload hasn't been seen yet; artifact/media_type/
-  // files shape is inferred from the SDK types and should be confirmed against
-  // live responses.
   return {
     status,
     text: view.output_text,
     media,
     question,
-    error: view.error ? view.error.message : undefined,
+    error,
     conversationId: view.fal.conversation_id,
   };
 }
@@ -69,19 +100,25 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
   const conversation = await fal.agent.conversations.retrieve(
     input.conversationId as string,
   );
-  const responseId = conversation.active_response_ids.at(-1) as string;
+  const responseId = conversation.active_response_ids.at(-1);
+  if (!responseId)
+    throw new AgentProtocolError("No active response on that conversation.");
   const view = await fal.agent.responses.retrieve(responseId);
-  const pending = view.pending_inputs[0] as AgentInputRequest;
+  const pending = view.pending_inputs[0];
+  if (!pending || pending.kind !== "clarification")
+    throw new AgentProtocolError("The agent is no longer waiting for this answer.");
+  const q = pending.questions[0];
+  if (!q) throw new AgentProtocolError("The pending question is unavailable.");
 
   await fal.agent.responses.answer(responseId, {
     input_request_id: pending.id,
-    // shortcut: we submit the free-text answer with empty selected_option_ids;
-    // mapping the chosen option back to its id would need the option list.
+    // shortcut: we submit the user's text with empty selected_option_ids; mapping
+    // a clicked option back to its id would need the option list in the UI snapshot.
     answer: {
       kind: "answers",
       answers: [
         {
-          question_id: pending.kind === "clarification" ? pending.questions[0].id : "",
+          question_id: q.id,
           selected_option_ids: [],
           text: input.answer,
         },
@@ -94,28 +131,44 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
   }
 }
 
-export async function* falAgent(input: AgentInput): AsyncIterable<AgentSnapshot> {
+export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot> {
+  const fail = (err: unknown): AgentSnapshot => ({
+    status: "error",
+    text: "",
+    media: [],
+    error: describeFalError(err),
+    conversationId: input.conversationId ?? "",
+  });
+
   if (input.answer && input.conversationId) {
-    yield* answerAndStream(input);
+    try {
+      yield* answerAndStream(input);
+    } catch (err) {
+      yield fail(err);
+    }
     return;
   }
 
-  const request: AgentRequest = input.imageUrl
-    ? {
-        input: [
-          {
-            role: "user",
-            content: [
-              { type: "input_text", text: input.prompt },
-              { type: "input_image", image_url: input.imageUrl },
-            ],
-          },
-        ],
-        conversation: input.conversationId,
-      }
-    : { input: input.prompt, conversation: input.conversationId };
+  try {
+    const request: AgentRequest = input.imageUrl
+      ? {
+          input: [
+            {
+              role: "user",
+              content: [
+                { type: "input_text", text: input.prompt },
+                { type: "input_image", image_url: input.imageUrl },
+              ],
+            },
+          ],
+          conversation: input.conversationId,
+        }
+      : { input: input.prompt, conversation: input.conversationId };
 
-  for await (const view of fal.agent.stream(request)) {
-    yield mapFalResponse(view);
+    for await (const view of fal.agent.stream(request)) {
+      yield mapFalResponse(view);
+    }
+  } catch (err) {
+    yield fail(err);
   }
 }
