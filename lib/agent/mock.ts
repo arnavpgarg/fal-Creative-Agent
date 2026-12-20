@@ -1,4 +1,8 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { AgentInput, AgentSnapshot, STAGES } from "./types";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Mock timing constants: how long each request kind takes before its final snapshot.
 const IMAGE_TOTAL_MS = 9000; // image requests: ~8-10s
@@ -7,7 +11,21 @@ const ASK_TOTAL_MS = 3000; // "style" flow: short progress before the question
 const FAIL_AT_PROGRESS = 40; // "fail" flow fails partway, around 40%
 const TICK_MS = 1000; // one working snapshot per second
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// Match a prompt word to a file in public/mock/ (e.g. "bike" -> bike.webp).
+// Only file names from the directory listing are ever returned, never prompt text.
+function pickMockImage(prompt: string): string {
+  try {
+    const names = readdirSync(join(process.cwd(), "public", "mock")).filter((f) => /\.(jpe?g|png|webp)$/i.test(f));
+    const words = new Set(prompt.toLowerCase().split(/\s+/));
+    for (const name of names) {
+      if (name === "sample.jpg") continue;
+      if (words.has(name.replace(/\.[^.]+$/, ""))) return `/mock/${name}`;
+    }
+  } catch {
+    // Directory unreadable: fall back to the default sample.
+  }
+  return "/mock/sample.jpg";
+}
 
 export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot> {
   const conversationId = input.conversationId || `mock-${Date.now()}`;
@@ -63,5 +81,5 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
     return;
   }
 
-  yield { status: "done", text: "Here is the image I generated.", media: [{ kind: "image", url: "/mock/sample.jpg" }], progress: 100, conversationId };
+  yield { status: "done", text: "Here is the image I generated.", media: [{ kind: "image", url: pickMockImage(input.prompt) }], progress: 100, conversationId };
 }
