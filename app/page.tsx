@@ -11,6 +11,7 @@ export default function Home() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [answerDraft, setAnswerDraft] = useState("");
   const conversationId = useRef<string | undefined>(undefined);
   const lastPrompt = useRef("");
   const listRef = useRef<HTMLDivElement>(null);
@@ -53,6 +54,7 @@ export default function Home() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let terminal = false;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -63,12 +65,19 @@ export default function Home() {
           if (!line.trim()) continue;
           const snapshot = JSON.parse(line) as AgentSnapshot;
           if (snapshot.conversationId) conversationId.current = snapshot.conversationId;
-          upsertAgent(snapshot, snapshot.status !== "done" && snapshot.status !== "error");
+          if (snapshot.status !== "working") terminal = true; // done, error or needs_input all end the request
+          upsertAgent(snapshot, !terminal);
         }
       }
-    } catch (err) {
+      if (!terminal) {
+        upsertAgent(
+          { status: "error", text: "", media: [], error: "The response ended unexpectedly. Please try again.", conversationId: conversationId.current ?? "" },
+          false,
+        );
+      }
+    } catch {
       upsertAgent(
-        { status: "error", text: "", media: [], error: err instanceof Error ? err.message : String(err), conversationId: conversationId.current ?? "" },
+        { status: "error", text: "", media: [], error: "Couldn't reach the agent. Check your connection and try again.", conversationId: conversationId.current ?? "" },
         false,
       );
     } finally {
@@ -78,6 +87,7 @@ export default function Home() {
 
   const active = entries[entries.length - 1];
   const agent = active?.role === "agent" ? active : undefined;
+  const waiting = agent?.snapshot.status === "needs_input";
 
   return (
     <main className="flex h-screen flex-col bg-zinc-50 dark:bg-zinc-950">
@@ -131,13 +141,45 @@ export default function Home() {
                         </button>
                       ))}
                     </div>
+                    <div className="flex gap-2">
+                      <input
+                        value={answerDraft}
+                        onChange={(e) => setAnswerDraft(e.target.value)}
+                        placeholder="Or type a custom answer…"
+                        disabled={busy}
+                        className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-500 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || !answerDraft.trim()}
+                        onClick={() => {
+                          const a = answerDraft.trim();
+                          setAnswerDraft("");
+                          void send(lastPrompt.current, a);
+                        }}
+                        className="rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+                      >
+                        Send
+                      </button>
+                    </div>
                   </div>
                 )}
 
                 {entry.snapshot.status === "error" && (
-                  <p className="mt-2 text-sm text-red-600 dark:text-red-400">
-                    {entry.snapshot.error ?? "Something went wrong."}
-                  </p>
+                  <div className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
+                    <p className="text-sm font-medium text-red-700 dark:text-red-300">Something went wrong</p>
+                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                      {entry.snapshot.error ?? "The agent hit an unexpected problem."}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void send(lastPrompt.current)}
+                      className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900"
+                    >
+                      Retry
+                    </button>
+                  </div>
                 )}
               </div>
             ),
@@ -150,7 +192,7 @@ export default function Home() {
         onSubmit={(e) => {
           e.preventDefault();
           const text = prompt.trim();
-          if (!text || busy) return;
+          if (!text || busy || waiting) return;
           setPrompt("");
           void send(text);
         }}
@@ -159,12 +201,13 @@ export default function Home() {
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Describe what you want to create…"
-            className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500"
+            placeholder={waiting ? "Answer the question above first" : "Describe what you want to create…"}
+            disabled={waiting}
+            className="flex-1 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500"
           />
           <button
             type="submit"
-            disabled={busy || !prompt.trim()}
+            disabled={waiting || busy || !prompt.trim()}
             className="rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
           >
             {busy ? "…" : "Send"}

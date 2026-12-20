@@ -15,7 +15,7 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
     media: [],
     conversationId,
   };
-  await sleep(800);
+  await sleep(600);
 
   if (isFail) {
     yield {
@@ -35,7 +35,7 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
       media: [],
       conversationId,
     };
-    await sleep(800);
+    await sleep(600);
     yield {
       status: "needs_input",
       text: "I need more information to proceed.",
@@ -56,7 +56,7 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
     media: [],
     conversationId,
   };
-  await sleep(1000);
+  await sleep(600);
 
   if (input.imageUrl) {
     yield {
