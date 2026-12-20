@@ -3,7 +3,7 @@ import { AgentInput, AgentSnapshot, STAGES } from "./types";
 // Mock timing constants: how long each request kind takes before its final snapshot.
 const IMAGE_TOTAL_MS = 9000; // image requests: ~8-10s
 const VIDEO_TOTAL_MS = 22000; // video requests: ~20-25s
-const ASK_TOTAL_MS = 3000; // "ask" flow: short progress before the question
+const ASK_TOTAL_MS = 3000; // "style" flow: short progress before the question
 const FAIL_AT_PROGRESS = 40; // "fail" flow fails partway, around 40%
 const TICK_MS = 1000; // one working snapshot per second
 
@@ -14,11 +14,11 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
   const lower = input.prompt.toLowerCase();
   const isVideo = lower.includes("video");
   const isFail = lower.includes("fail");
-  const isAsk = lower.includes("ask");
+  const isStyle = lower.includes("style");
 
   // Answering a question skips the understanding stage; the question flow is short.
   const stages = input.answer ? STAGES.slice(1) : STAGES;
-  const total = isFail ? IMAGE_TOTAL_MS : isVideo ? VIDEO_TOTAL_MS : isAsk && !input.answer ? ASK_TOTAL_MS : IMAGE_TOTAL_MS;
+  const total = isFail ? IMAGE_TOTAL_MS : isVideo ? VIDEO_TOTAL_MS : isStyle && !input.answer ? ASK_TOTAL_MS : IMAGE_TOTAL_MS;
   const ticks = Math.max(2, Math.round(total / TICK_MS));
 
   yield { status: "working", text: "", media: [], stage: stages[0], progress: 0, conversationId };
@@ -34,7 +34,7 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
     yield { status: "working", text: "", media: [], stage: stages[idx], progress, conversationId };
   }
 
-  if (isAsk && !input.answer) {
+  if (isStyle && !input.answer) {
     yield {
       status: "needs_input",
       text: "I need more information to proceed.",
@@ -51,7 +51,10 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
   }
 
   if (input.imageUrl) {
-    yield { status: "done", text: "Here is your edited image based on the input.", media: [{ kind: "image", url: input.imageUrl }], progress: 100, conversationId };
+    const text = input.answer
+      ? `Here is your image in the ${input.answer} style.`
+      : "Here is your edited image based on the input.";
+    yield { status: "done", text, media: [{ kind: "image", url: input.imageUrl }], progress: 100, conversationId };
     return;
   }
 

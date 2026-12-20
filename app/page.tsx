@@ -251,10 +251,9 @@ export default function Home() {
     lastImage.current = image ?? null;
     const body: Record<string, string> = { prompt: text };
     if (answer !== undefined) body.answer = answer;
-    // Use the fal-uploaded URL for this send only, then forget it.
-    const imageUrl = imageUrlRef.current;
-    imageUrlRef.current = null;
-    if (imageUrl) body.imageUrl = imageUrl;
+    // Carry the attached image through the question flow; forget it on a new prompt without one.
+    if (answer === undefined && image === null) imageUrlRef.current = null;
+    if (imageUrlRef.current) body.imageUrl = imageUrlRef.current;
     if (conversationId.current) body.conversationId = conversationId.current;
 
     const startedAt = Date.now();
@@ -317,6 +316,41 @@ export default function Home() {
       // Focus returns to the prompt box after sending.
       promptRef.current?.focus();
     }
+  }
+
+  // "none" + attached image: keep the original, no agent call, no progress card.
+  function sendAnswer(answer: string) {
+    const isNone = answer.trim().toLowerCase().replace(/\.$/, "") === "none";
+    if (isNone && imageUrlRef.current) {
+      const originalImage = lastImage.current ?? imageUrlRef.current;
+      imageUrlRef.current = null;
+      if (!chatIdRef.current) {
+        chatIdRef.current = `chat-${Date.now()}`;
+        setActiveId(chatIdRef.current);
+      }
+      const startedAt = Date.now();
+      setEntries((prev) => [
+        ...prev,
+        { role: "user", text: answer, image: lastImage.current ?? undefined },
+        {
+          role: "agent",
+          pending: false,
+          snapshot: {
+            status: "done",
+            text: "Keeping your image as it is.",
+            media: [{ kind: "image", url: originalImage }],
+            progress: 100,
+            conversationId: conversationId.current ?? "",
+          },
+          startedAt,
+        },
+      ]);
+      stickRef.current = true;
+      listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+      promptRef.current?.focus();
+      return;
+    }
+    void send(lastPrompt.current, answer);
   }
 
   // Jump to the newest message when switching chats.
@@ -487,7 +521,7 @@ export default function Home() {
                         <button
                           key={opt}
                           disabled={busy}
-                          onClick={() => send(lastPrompt.current, opt)}
+                          onClick={() => sendAnswer(opt)}
                           className={"rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
                         >
                           {opt}
@@ -508,7 +542,7 @@ export default function Home() {
                         onClick={() => {
                           const a = answerDraft.trim();
                           setAnswerDraft("");
-                          void send(lastPrompt.current, a);
+                          sendAnswer(a);
                         }}
                         className={"rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
                       >
