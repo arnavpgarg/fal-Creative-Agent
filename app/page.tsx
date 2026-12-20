@@ -55,7 +55,7 @@ export default function Home() {
       const decoder = new TextDecoder();
       let buffer = "";
       let terminal = false;
-      for (;;) {
+      for (; ;) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
