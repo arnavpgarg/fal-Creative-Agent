@@ -5,6 +5,7 @@ import {
   ApiError,
   AgentResponseView,
   AgentRequest,
+  AgentAnswer,
 } from "@fal-ai/client";
 import { AgentInput, AgentSnapshot } from "./types";
 
@@ -63,22 +64,21 @@ function mapFalResponse(view: AgentResponseView): AgentSnapshot {
   } else if (view.status === "failed" || view.status === "cancelled") {
     status = "error";
     error = view.error?.message ?? "fal stopped this task without finishing.";
-  } else if (first?.kind === "clarification") {
+  } else if (first?.kind === "clarification" || first?.kind === "approval") {
     status = "needs_input";
-  } else if (first) {
-    // An approval step (e.g. paying for a video) needs the fal app; this UI can't approve.
-    status = "error";
-    error =
-      "fal wants you to approve a step (like paying for a video). Open this chat on fal.ai to continue.";
   }
 
   let question: AgentSnapshot["question"] | undefined;
-  if (status === "needs_input" && first?.kind === "clarification") {
-    const q = first.questions[0];
-    // shortcut: only the first clarification question surfaces.
-    question = q
-      ? { id: q.id, text: q.text, options: q.options.map((o) => o.label) }
-      : undefined;
+  if (status === "needs_input") {
+    if (first?.kind === "approval") {
+      question = { id: first.id, text: first.prompt, options: ["Approve", "Reject"], kind: "approval" };
+    } else if (first?.kind === "clarification") {
+      const q = first.questions[0];
+      // shortcut: only the first clarification question surfaces.
+      question = q
+        ? { id: q.id, text: q.text, options: q.options.map((o) => o.label) }
+        : undefined;
+    }
   }
 
   return {
@@ -105,25 +105,32 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
     throw new AgentProtocolError("No active response on that conversation.");
   const view = await fal.agent.responses.retrieve(responseId);
   const pending = view.pending_inputs[0];
-  if (!pending || pending.kind !== "clarification")
+  if (!pending)
     throw new AgentProtocolError("The agent is no longer waiting for this answer.");
-  const q = pending.questions[0];
-  if (!q) throw new AgentProtocolError("The pending question is unavailable.");
 
-  await fal.agent.responses.answer(responseId, {
-    input_request_id: pending.id,
-    // shortcut: we submit the user's text with empty selected_option_ids; mapping
-    // a clicked option back to its id would need the option list in the UI snapshot.
-    answer: {
+  let answer: AgentAnswer;
+  if (pending.kind === "approval") {
+    answer = { kind: "approval", decision: input.answer === "Approve" ? "approve" : "reject" };
+  } else {
+    const q = pending.questions[0];
+    if (!q) throw new AgentProtocolError("The pending question is unavailable.");
+    answer = {
       kind: "answers",
       answers: [
         {
           question_id: q.id,
+          // shortcut: we submit the user's text with empty selected_option_ids; mapping
+          // a clicked option back to its id would need the option list in the UI snapshot.
           selected_option_ids: [],
           text: input.answer,
         },
       ],
-    },
+    };
+  }
+
+  await fal.agent.responses.answer(responseId, {
+    input_request_id: pending.id,
+    answer,
   });
 
   for await (const next of fal.agent.responses.stream(responseId)) {

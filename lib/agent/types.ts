@@ -2,7 +2,7 @@ export type AgentSnapshot = {
   status: "working" | "needs_input" | "done" | "error";
   text: string;
   media: { kind: "image" | "video"; url: string }[];
-  question?: { id: string; text: string; options?: string[] };
+  question?: { id: string; text: string; options?: string[]; kind?: "approval" };
   error?: string;
   progress?: number; // 0-100, optional (the real fal agent doesn't provide it)
   stage?: string;

@@ -59,9 +59,23 @@ function loadChats(): SavedChat[] {
 
 function saveChats(chats: SavedChat[]) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
+    // Keep the message text, but drop base64 images before writing (they burn the
+    // 5MB quota); http(s) and /mock/ URLs persist as-is.
+    const slim = chats.map((c) => ({
+      ...c,
+      entries: c.entries.map((e) =>
+        e.role === "user"
+          ? e.image?.startsWith("data:")
+            ? { ...e, image: undefined }
+            : e
+          : e.snapshot.media.some((m) => m.url.startsWith("data:"))
+            ? { ...e, snapshot: { ...e.snapshot, media: e.snapshot.media.filter((m) => !m.url.startsWith("data:")) } }
+            : e,
+      ),
+    }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
   } catch (err) {
-    // Usually the 5MB quota (attached images are data URLs); keep going.
+    // Usually the 5MB quota; keep going.
     console.warn("Could not save chats to localStorage", err);
   }
 }
@@ -110,6 +124,7 @@ export default function Home() {
   const [now, setNow] = useState(0);
   const [chats, setChats] = useState<SavedChat[]>([]);
   const [loaded, setLoaded] = useState(false); // true once saved chats are read from localStorage
+  const [mock, setMock] = useState(false); // mock-mode badge in the header
   const [activeId, setActiveId] = useState<string | null>(null);
   const [mobileNav, setMobileNav] = useState(false);
   const [view, setView] = useState<string | null>(null); // image URL enlarged
@@ -165,6 +180,14 @@ export default function Home() {
   useEffect(() => {
     setChats(loadChats());
     setLoaded(true);
+  }, []);
+
+  // Show the "Mock mode" badge when the server runs sample results.
+  useEffect(() => {
+    fetch("/api/mode")
+      .then((r) => r.json())
+      .then((d) => setMock(Boolean(d.mock)))
+      .catch(() => {});
   }, []);
 
   // Persist the active chat whenever its entries settle (no pending response).
@@ -446,6 +469,7 @@ export default function Home() {
             ☰
           </button>
           <h1 className="text-sm font-semibold">Creative Studio</h1>
+          {mock && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">Mock mode: sample results</span>}
         </header>
         <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef} onScroll={onListScroll}>
           <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -539,6 +563,7 @@ export default function Home() {
                         </button>
                       ))}
                     </div>
+                    {entry.snapshot.question.kind !== "approval" && (
                     <div className="flex gap-2">
                       <input
                         value={answerDraft}
@@ -560,6 +585,7 @@ export default function Home() {
                         Send
                       </button>
                     </div>
+                    )}
                   </div>
                 )}
 
