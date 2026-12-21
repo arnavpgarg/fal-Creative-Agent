@@ -1,24 +1,6 @@
-fal Creative Agent
-A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images and videos. Built for the GoStudio.ai Product Engineering Intern assignment.
+
 ---
-Version 1 and Version 2
-Version 1: what ships now
-A user opens the app, types a request, watches the agent work, and gets an image or video back in the chat thread.
-Chat thread with streaming replies. The agent's replies appear as they arrive, like ChatGPT.
-Image cards and a video player. Results show inline in the thread, with a larger view and a download link.
-Live progress card. While the agent works, a card shows the current stage, a progress bar and elapsed time, so the user is never staring at a blank screen.
-Agent questions. When the agent needs input, it asks inside the chat with option buttons or a typed answer, then continues.
-Graceful errors. Failed runs, lost connections, empty prompts and missing credit show a plain-language message with a Retry button, never a blank screen or a raw error.
-Image upload. Attach your own photo for the agent to reference or edit, with a preview and size and type checks.
-Conversation history. A sidebar lists past conversations; reopen one with its images and videos, start a new one, or delete one.
-First-time-user polish. Empty state with example prompts, Enter to send.
-Version 2: what I would pick up next (in priority order)
-Attach videos and URLs as references. The brief's product vision includes photos, videos and URLs; Version 1 covers photos only, and this completes the picture.
-Model selection for image and video. Users have different needs for quality, speed and cost, and want control over which model runs.
-Saved skills (one-click recipes). People repeat the same kinds of requests, and a saved recipe saves them retyping it each time.
-User login with cloud-synced history. Chats would follow a user across devices. This needs a hosted database, so it was not worth the risk in a one-day build. History is stored in the browser for now.
-OpenUI forms for the agent's questions and approvals. Richer forms would make long, multi-part questions easier to answer than plain buttons.
-Audio and 3D generation. Widens what people can make, but it is the least central to the core image and video flow.
+
 ---
 **Quick start**
 Requirements: Node.js 22.22 or later (needed by the fal Agent SDK) and npm.
