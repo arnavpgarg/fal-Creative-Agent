@@ -178,6 +178,7 @@ export default function Home() {
   // Read saved chats from localStorage only after mount, so server and client
   // start from the same (empty) state. Flip `loaded` so saves are gated.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage exists only in the browser
     setChats(loadChats());
     setLoaded(true);
   }, []);
@@ -187,7 +188,7 @@ export default function Home() {
     fetch("/api/mode")
       .then((r) => r.json())
       .then((d) => setMock(Boolean(d.mock)))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Persist the active chat whenever its entries settle (no pending response).
@@ -499,221 +500,221 @@ export default function Home() {
             )}
             {entries.map((entry, i) =>
               entry.role === "user" ? (
-              <div key={i} className="flex flex-col items-end gap-1 self-end">
-                {entry.image && (
-                  <img src={entry.image} alt="attached" className="h-32 w-32 rounded-lg object-cover" />
-                )}
-                <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
-                  {entry.text}
-                </div>
-              </div>
-            ) : (
-              <div key={i} className="self-start w-full rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                {entry.snapshot.text && (
-                  <p className="whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">{entry.snapshot.text}</p>
-                )}
-                {entry.pending !== false && entry.snapshot.status === "working" && (
-                  <ProgressCard snapshot={entry.snapshot} startedAt={entry.startedAt ?? 0} now={now} />
-                )}
-
-                {entry.snapshot.media.length > 0 && (
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {entry.snapshot.media.map((m, j) => (
-                      <div key={j} className="flex flex-col gap-1">
-                        {m.kind === "video" ? (
-                          <video src={m.url} controls muted className="h-fit w-full rounded-lg bg-black" />
-                        ) : (
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            aria-label="View image larger"
-                            onClick={() => setView(m.url)}
-                            onKeyDown={(e) => e.key === "Enter" && setView(m.url)}
-                            className={"cursor-zoom-in overflow-hidden rounded-lg " + FOCUS}
-                          >
-                            <img src={m.url} alt="generated media" className="h-fit w-full rounded-lg" />
-                          </div>
-                        )}
-                        <a
-                          href={m.url}
-                          download={downloadName(m.kind, m.url)}
-                          target={m.kind === "video" ? "_blank" : undefined}
-                          rel={m.kind === "video" ? "noreferrer" : undefined}
-                          className={"text-xs text-zinc-500 underline hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 " + FOCUS}
-                        >
-                          Download
-                        </a>
-                      </div>
-                    ))}
+                <div key={i} className="flex flex-col items-end gap-1 self-end">
+                  {entry.image && (
+                    <img src={entry.image} alt="attached" className="h-32 w-32 rounded-lg object-cover" />
+                  )}
+                  <div className="rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white dark:bg-zinc-100 dark:text-zinc-900">
+                    {entry.text}
                   </div>
-                )}
+                </div>
+              ) : (
+                <div key={i} className="self-start w-full rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+                  {entry.snapshot.text && (
+                    <p className="whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">{entry.snapshot.text}</p>
+                  )}
+                  {entry.pending !== false && entry.snapshot.status === "working" && (
+                    <ProgressCard snapshot={entry.snapshot} startedAt={entry.startedAt ?? 0} now={now} />
+                  )}
 
-                {entry.snapshot.status === "needs_input" && entry.snapshot.question && (
-                  <div className="mt-3 flex flex-col gap-2">
-                    <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{entry.snapshot.question.text}</p>
-                    <div className="flex flex-wrap gap-2">
-                      {entry.snapshot.question.options?.map((opt) => (
-                        <button
-                          key={opt}
-                          disabled={busy}
-                          onClick={() => sendAnswer(opt)}
-                          className={"rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
-                        >
-                          {opt}
-                        </button>
+                  {entry.snapshot.media.length > 0 && (
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {entry.snapshot.media.map((m, j) => (
+                        <div key={j} className="flex flex-col gap-1">
+                          {m.kind === "video" ? (
+                            <video src={m.url} controls muted className="h-fit w-full rounded-lg bg-black" />
+                          ) : (
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              aria-label="View image larger"
+                              onClick={() => setView(m.url)}
+                              onKeyDown={(e) => e.key === "Enter" && setView(m.url)}
+                              className={"cursor-zoom-in overflow-hidden rounded-lg " + FOCUS}
+                            >
+                              <img src={m.url} alt="generated media" className="h-fit w-full rounded-lg" />
+                            </div>
+                          )}
+                          <a
+                            href={m.url}
+                            download={downloadName(m.kind, m.url)}
+                            target={m.kind === "video" ? "_blank" : undefined}
+                            rel={m.kind === "video" ? "noreferrer" : undefined}
+                            className={"text-xs text-zinc-500 underline hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 " + FOCUS}
+                          >
+                            Download
+                          </a>
+                        </div>
                       ))}
                     </div>
-                    {entry.snapshot.question.kind !== "approval" && (
-                    <div className="flex gap-2">
-                      <input
-                        value={answerDraft}
-                        onChange={(e) => setAnswerDraft(e.target.value)}
-                        placeholder="Or type a custom answer…"
-                        disabled={busy}
-                        className={"flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 " + FOCUS}
-                      />
+                  )}
+
+                  {entry.snapshot.status === "needs_input" && entry.snapshot.question && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{entry.snapshot.question.text}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {entry.snapshot.question.options?.map((opt) => (
+                          <button
+                            key={opt}
+                            disabled={busy}
+                            onClick={() => sendAnswer(opt)}
+                            className={"rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800 " + FOCUS}
+                          >
+                            {opt}
+                          </button>
+                        ))}
+                      </div>
+                      {entry.snapshot.question.kind !== "approval" && (
+                        <div className="flex gap-2">
+                          <input
+                            value={answerDraft}
+                            onChange={(e) => setAnswerDraft(e.target.value)}
+                            placeholder="Or type a custom answer…"
+                            disabled={busy}
+                            className={"flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 " + FOCUS}
+                          />
+                          <button
+                            type="button"
+                            disabled={busy || !answerDraft.trim()}
+                            onClick={() => {
+                              const a = answerDraft.trim();
+                              setAnswerDraft("");
+                              sendAnswer(a);
+                            }}
+                            className={"rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
+                          >
+                            Send
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {entry.snapshot.status === "error" && (
+                    <div className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
+                      <p className="text-sm font-medium text-red-700 dark:text-red-300">Something went wrong</p>
+                      <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                        {entry.snapshot.error ?? "The agent hit an unexpected problem."}
+                      </p>
                       <button
                         type="button"
-                        disabled={busy || !answerDraft.trim()}
-                        onClick={() => {
-                          const a = answerDraft.trim();
-                          setAnswerDraft("");
-                          sendAnswer(a);
-                        }}
-                        className={"rounded-lg bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
+                        disabled={busy}
+                        onClick={() => void send(lastPrompt.current)}
+                        className={"mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900 " + FOCUS}
                       >
-                        Send
+                        Retry
                       </button>
                     </div>
-                    )}
-                  </div>
-                )}
-
-                {entry.snapshot.status === "error" && (
-                  <div className="mt-2 rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950">
-                    <p className="text-sm font-medium text-red-700 dark:text-red-300">Something went wrong</p>
-                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">
-                      {entry.snapshot.error ?? "The agent hit an unexpected problem."}
-                    </p>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void send(lastPrompt.current)}
-                      className={"mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900 " + FOCUS}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                )}
-              </div>
-            ),
+                  )}
+                </div>
+              ),
             )}
           </div>
         </div>
 
         <form
-        ref={formRef}
-        className="border-t border-zinc-200 dark:border-zinc-800"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const text = prompt.trim();
-          if (!text || busy || waiting) return;
-          setPrompt("");
-          const image = attachedImage;
-          setAttachedImage(null);
-          setUploadError(null);
-          stickRef.current = true;
-          void send(text, undefined, image);
-        }}
-      >
-        <div className="mx-auto w-full max-w-2xl px-4 pt-3">
-          {attachedImage && (
-            <div className="relative mb-2 inline-block">
-              <img src={attachedImage} alt="attachment preview" className="h-24 w-24 rounded-lg object-cover" />
-              <button
-                type="button"
-                onClick={() => {
-                  setAttachedImage(null);
-                  imageUrlRef.current = null;
-                }}
-                aria-label="Remove attached image"
-                className={"absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-xs text-white hover:bg-zinc-900 dark:bg-zinc-300 dark:text-zinc-900 " + FOCUS}
-              >
-                ×
-              </button>
-            </div>
-          )}
-          {uploadError && <p className="mb-2 text-xs text-red-600 dark:text-red-400">{uploadError}</p>}
-        </div>
-        <div className="mx-auto flex max-w-2xl items-end gap-2 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            disabled={waiting || busy}
-            aria-label="Attach image"
-            title="Attach an image (JPG, PNG, WebP, max 5 MB)"
-            className={"flex shrink-0 items-center rounded-xl border border-zinc-300 px-3 py-2.5 text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 " + FOCUS}
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-              <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-            </svg>
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              pickFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-          <textarea
-            ref={promptRef}
-            value={prompt}
-            rows={1}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                formRef.current?.requestSubmit();
-              }
-            }}
-            placeholder={waiting ? "Answer the question above first" : "Describe what you want to create…"}
-            disabled={waiting}
-            className={"h-10 flex-1 resize-none overflow-hidden rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm leading-6 outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 " + FOCUS}
-          />
-          <button
-            type="submit"
-            disabled={waiting || busy || !prompt.trim()}
-            className={"shrink-0 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
-          >
-            {busy ? "…" : "Send"}
-          </button>
-        </div>
-      </form>
-      {/* Media lightbox: click the backdrop or press Escape to close. */}
-      {view && (
-        <div
-          role="dialog"
-          aria-label="Image preview"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4"
-          onClick={() => setView(null)}
+          ref={formRef}
+          className="border-t border-zinc-200 dark:border-zinc-800"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = prompt.trim();
+            if (!text || busy || waiting) return;
+            setPrompt("");
+            const image = attachedImage;
+            setAttachedImage(null);
+            setUploadError(null);
+            stickRef.current = true;
+            void send(text, undefined, image);
+          }}
         >
-          <div className="max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
-            <img src={view} alt="generated media, enlarged" className="max-h-[80vh] max-w-full rounded-lg" />
-            <div className="mt-2 flex justify-end">
-              <a
-                href={view}
-                download={downloadName("image", view)}
-                className={"text-sm text-zinc-300 underline hover:text-white " + FOCUS}
-              >
-                Download
-              </a>
+          <div className="mx-auto w-full max-w-2xl px-4 pt-3">
+            {attachedImage && (
+              <div className="relative mb-2 inline-block">
+                <img src={attachedImage} alt="attachment preview" className="h-24 w-24 rounded-lg object-cover" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachedImage(null);
+                    imageUrlRef.current = null;
+                  }}
+                  aria-label="Remove attached image"
+                  className={"absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full bg-zinc-700 text-xs text-white hover:bg-zinc-900 dark:bg-zinc-300 dark:text-zinc-900 " + FOCUS}
+                >
+                  ×
+                </button>
+              </div>
+            )}
+            {uploadError && <p className="mb-2 text-xs text-red-600 dark:text-red-400">{uploadError}</p>}
+          </div>
+          <div className="mx-auto flex max-w-2xl items-end gap-2 px-4 py-3">
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={waiting || busy}
+              aria-label="Attach image"
+              title="Attach an image (JPG, PNG, WebP, max 5 MB)"
+              className={"flex shrink-0 items-center rounded-xl border border-zinc-300 px-3 py-2.5 text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 " + FOCUS}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" strokeLinecap="round" />
+              </svg>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                pickFile(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <textarea
+              ref={promptRef}
+              value={prompt}
+              rows={1}
+              onChange={(e) => setPrompt(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  formRef.current?.requestSubmit();
+                }
+              }}
+              placeholder={waiting ? "Answer the question above first" : "Describe what you want to create…"}
+              disabled={waiting}
+              className={"h-10 flex-1 resize-none overflow-hidden rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm leading-6 outline-none focus:border-zinc-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-500 " + FOCUS}
+            />
+            <button
+              type="submit"
+              disabled={waiting || busy || !prompt.trim()}
+              className={"shrink-0 rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 " + FOCUS}
+            >
+              {busy ? "…" : "Send"}
+            </button>
+          </div>
+        </form>
+        {/* Media lightbox: click the backdrop or press Escape to close. */}
+        {view && (
+          <div
+            role="dialog"
+            aria-label="Image preview"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-4"
+            onClick={() => setView(null)}
+          >
+            <div className="max-h-full max-w-full" onClick={(e) => e.stopPropagation()}>
+              <img src={view} alt="generated media, enlarged" className="max-h-[80vh] max-w-full rounded-lg" />
+              <div className="mt-2 flex justify-end">
+                <a
+                  href={view}
+                  download={downloadName("image", view)}
+                  className={"text-sm text-zinc-300 underline hover:text-white " + FOCUS}
+                >
+                  Download
+                </a>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
       </div>
     </main>
   );
