@@ -1,6 +1,7 @@
 fal Creative Agent
 ---
 A chat web app where you describe what you want,and the agent, built on fal agent SDK, creates or edits images and videos. Built for GoStudio.ai Product Engineering Intern assignment.
+
 Demo video - [https://youtu.be/ROVKdMk0IHQ?si=uigU3MnBKm4VENKF]
 
 ---
