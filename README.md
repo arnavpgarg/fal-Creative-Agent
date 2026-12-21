@@ -44,12 +44,16 @@ Then run the app:
 npm run dev
 ```
 Open `http://localhost:3000`.
+
 **Environment variables**
+
 Set these in `.env.local`. Never commit this file.
 Variable	Required	Purpose
 `FAL_KEY`	For real mode	Your fal API key. It is read on the server only and never sent to the browser.
 `USE_MOCK`	No	`true` runs the built-in mock agent, with no key and no credit. `false` calls the real fal Agent SDK. If `FAL_KEY` is missing, the app falls back to mock mode.
+
 **Getting a fal key**
+
 Create an API key at https://fal.ai/dashboard/keys.
 Give it the permissions the Agent SDK needs. I used the API preset plus Agent > Grants > Create. The dashboard's preset names may differ from fal's docs, which mention an Agent preset.
 Add credit under your fal billing page. Media generation is charged, and generation fails with a zero balance.
