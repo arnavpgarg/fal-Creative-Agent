@@ -1,10 +1,7 @@
-**fal Creative Agent**
+fal Creative Agent
 A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images and videos. Built for the GoStudio.ai Product Engineering Intern assignment.
-Repository: [REPO URL]
-Demo video: [DEMO VIDEO LINK, or remove this line]
-Live link: [LIVE LINK, or remove this line]
 ---
-**Version 1 and Version 2**
+Version 1 and Version 2
 Version 1: what ships now
 A user opens the app, types a request, watches the agent work, and gets an image or video back in the chat thread.
 Chat thread with streaming replies. The agent's replies appear as they arrive, like ChatGPT.
@@ -15,7 +12,7 @@ Graceful errors. Failed runs, lost connections, empty prompts and missing credit
 Image upload. Attach your own photo for the agent to reference or edit, with a preview and size and type checks.
 Conversation history. A sidebar lists past conversations; reopen one with its images and videos, start a new one, or delete one.
 First-time-user polish. Empty state with example prompts, Enter to send.
-**Version 2: what I would pick up next (in priority order)**
+Version 2: what I would pick up next (in priority order)
 Attach videos and URLs as references. The brief's product vision includes photos, videos and URLs; Version 1 covers photos only, and this completes the picture.
 Model selection for image and video. Users have different needs for quality, speed and cost, and want control over which model runs.
 Saved skills (one-click recipes). People repeat the same kinds of requests, and a saved recipe saves them retyping it each time.
