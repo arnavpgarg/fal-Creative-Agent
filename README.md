@@ -58,6 +58,7 @@ Put the key in `.env.local` as `FAL_KEY=...` and set `USE_MOCK=false`.
 ---
 
 **Mock mode**
+
 Mock mode lets anyone run and explore the whole app without a fal key or credit. It is a development and review convenience, not the product: the real generation only happens in real mode.
 Set `USE_MOCK=true` and type these prompts to exercise each state:
 Prompt contains	What the mock does
@@ -90,6 +91,7 @@ The fal adapter turns real failures into friendly `error` snapshots: missing key
 
 ---
 **Testing the API route**
+
 With the dev server running, send a request from a second terminal. On Windows PowerShell, put the JSON in a file to avoid quoting problems:
 ```powershell
 '{"prompt":"make a cat"}' | Out-File -Encoding ascii body.json
@@ -105,6 +107,7 @@ You should see one JSON snapshot per line, ending with `"status":"done"` and a m
 
 ---
 **Status and known limitations**
+
 fal Agent SDK is alpha. This project uses `@fal-ai/client@1.11.0-alpha.4`. Method names and response shapes may change.
 History is per browser. It is stored in `localStorage`, so it doesn't follow you across browsers or devices (see Version 2, item 4).
 Image uploads only. Video and URL attachments are in Version 2.
@@ -112,6 +115,7 @@ No login. Deliberately left out: it adds friction for a first-time user, and wit
 
 ---
 **Tech stack**
+
 Next.js (App Router) and TypeScript
 Tailwind CSS
 `@fal-ai/client@1.11.0-alpha.4` (fal Agent SDK)
