@@ -124,5 +124,7 @@ Next.js (App Router) and TypeScript
 Tailwind CSS
 `@fal-ai/client@1.11.0-alpha.4` (fal Agent SDK)
 Node.js 22.22 or later
+
 **Notes on AI-assisted development**
+
 This project was built with AI coding tools (Claude Code and Antigravity). I reviewed the code and can explain each part.
