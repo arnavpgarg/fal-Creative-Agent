@@ -4,6 +4,7 @@ A chat web app where you describe what you want,and the agent, built on fal agen
 
 ---
 **Version 1 and Version 2**
+
 *Version 1: what ships now*
 - A user opens the app, types a request, watches the agent work, and gets an image or video back in the chat thread.
 - *Chat thread with streaming replies*- The agent's replies appear as they arrive, like ChatGPT.
