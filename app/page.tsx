@@ -57,22 +57,53 @@ function loadChats(): SavedChat[] {
   }
 }
 
-function saveChats(chats: SavedChat[]) {
+// Shrink a data: URL to a small JPEG thumbnail; undefined if it fails, so the caller drops it.
+async function shrinkToThumb(url: string): Promise<string | undefined> {
   try {
-    // Keep the message text, but drop base64 images before writing (they burn the
-    // 5MB quota); http(s) and /mock/ URLs persist as-is.
-    const slim = chats.map((c) => ({
-      ...c,
-      entries: c.entries.map((e) =>
-        e.role === "user"
-          ? e.image?.startsWith("data:")
-            ? { ...e, image: undefined }
-            : e
-          : e.snapshot.media.some((m) => m.url.startsWith("data:"))
-            ? { ...e, snapshot: { ...e.snapshot, media: e.snapshot.media.filter((m) => !m.url.startsWith("data:")) } }
-            : e,
-      ),
-    }));
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("could not load image"));
+      i.src = url;
+    });
+    const w = Math.min(img.naturalWidth || 200, 200);
+    const h = Math.max(1, Math.round((w * (img.naturalHeight || 1)) / (img.naturalWidth || 1)));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", 0.6);
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveChats(chats: SavedChat[]) {
+  try {
+    // Shrink base64 images to small JPEG thumbnails before writing (they burn the
+    // 5MB quota); http(s) and /mock/ URLs persist as-is; in-memory entries stay full-size.
+    const slim = await Promise.all(
+      chats.map(async (c) => ({
+        ...c,
+        entries: await Promise.all(
+          c.entries.map(async (e) => {
+            if (e.role === "user") {
+              if (!e.image?.startsWith("data:")) return e;
+              return { ...e, image: await shrinkToThumb(e.image) };
+            }
+            if (!e.snapshot.media.some((m) => m.url.startsWith("data:"))) return e;
+            const media = await Promise.all(
+              e.snapshot.media.map(async (m) => {
+                if (!m.url.startsWith("data:")) return m;
+                const thumb = await shrinkToThumb(m.url);
+                return thumb ? { ...m, url: thumb } : null; // thumbnail failed — drop it
+              }),
+            );
+            return { ...e, snapshot: { ...e.snapshot, media: media.filter((m): m is (typeof e.snapshot.media)[number] => m !== null) } };
+          }),
+        ),
+      })),
+    );
     localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
   } catch (err) {
     // Usually the 5MB quota; keep going.
