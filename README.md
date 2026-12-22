@@ -12,7 +12,7 @@ Demo video - [https://youtu.be/ROVKdMk0IHQ?si=uigU3MnBKm4VENKF]
 - *Chat thread with streaming replies*- The agent's replies appear as they arrive, like ChatGPT.
 - *Image cards and a video player*- Results show inline in the thread, with a larger view and a download link.
 - *Live progress card*- While the agent works, a card shows the current stage, a progress bar and elapsed time, so the user is never staring at a blank screen.
-- *Agent questions*- When the agent needs input, it asks inside the chat with option buttons or a typed answer, then continues.
+- *Agent questions*- When the agent needs input, it asks to style inside the chat with option buttons or a typed answer, then continues.
 - *Graceful errors*- Failed runs, lost connections, empty prompts and missing credit show a plain-language message with a Retry button, never a blank screen or a raw error.
 - *Image upload*- Attach your own photo for the agent to reference or edit, with a preview and size and type checks.
 - *Conversation history*- A sidebar lists past conversations; reopen one with its images and videos, start a new one, or delete one.
@@ -70,8 +70,8 @@ Set `USE_MOCK=true` and type these prompts to exercise each state:
 Prompt contains	What the mock does
 anything else	Progress card for roughly 8 to 10 seconds, then a sample image
 `video`	Longer progress (roughly 20 to 25 seconds), then a sample video
-`ask`	A question with option buttons, then an image after you answer
-`fail`	Fails partway through, to show the error card and Retry
+`style`	A question with option buttons, then an image after you answer
+`fail`	Fails (gracefully) partway through, to show the error card and Retry
 (with an attached image)	Returns the attached image as the "edited" result
 Sample media lives in `public/mock/`. The delays are constants at the top of the mock file and are only for demonstration. In real mode the wait is however long fal takes.
 
