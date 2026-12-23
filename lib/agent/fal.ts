@@ -138,6 +138,10 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
   }
 }
 
+// SDK's AgentRequest has no instructions/system field; steer via prompt text.
+const styleRule =
+  "If the user asks to change or apply a style but does not say which style, ask one clarification question with 3 to 4 options before generating.";
+
 export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot> {
   const fail = (err: unknown): AgentSnapshot => ({
     status: "error",
@@ -157,20 +161,22 @@ export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot
   }
 
   try {
+    // No instructions/system field on AgentRequest; steer via prompt text instead.
+    const prompt = `If the user asks to change or apply a style but does not say which style, ask one clarification question with 3 to 4 options before generating. ${input.prompt}`;
     const request: AgentRequest = input.imageUrl
       ? {
-          input: [
-            {
-              role: "user",
-              content: [
-                { type: "input_text", text: input.prompt },
-                { type: "input_image", image_url: input.imageUrl },
-              ],
-            },
-          ],
-          conversation: input.conversationId,
-        }
-      : { input: input.prompt, conversation: input.conversationId };
+        input: [
+          {
+            role: "user",
+            content: [
+              { type: "input_text", text: prompt },
+              { type: "input_image", image_url: input.imageUrl },
+            ],
+          },
+        ],
+        conversation: input.conversationId,
+      }
+      : { input: prompt, conversation: input.conversationId };
 
     for await (const view of fal.agent.stream(request)) {
       yield mapFalResponse(view);
