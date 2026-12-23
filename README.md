@@ -4,7 +4,7 @@
 
 A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images. Built for the GoStudio.ai Product Engineering Intern assignment.
 
-- Live link: [LIVE LINK]
+- Live link: https://fal-creative-agent-alpha.vercel.app/
 (Use username: user@example.com
  Use password: crimson-sword-1112)
 - Demo video: 
@@ -172,6 +172,12 @@ You should see one JSON snapshot per line, ending with `"status":"done"` and a m
 - **Shared login, soft request limit.** One login is shared by all reviewers. The 30-request limit is stored in the session cookie, so logging out and back in resets it. It slows accidental overuse; it is not strong abuse protection.
 - **History is per browser.** It is stored in `localStorage`, so it does not follow you across browsers or devices.
 - **fal image links can expire.** Old chats may show a broken image after fal's links expire.
+
+---
+
+## Version 1- Final Status
+
+The agent works smoothly. The users' can login with the given ID and password. On prompting the agent, it generates the image asked for, can edit them as well by asking follow-up questions, then changing there style accordingly. The agent does not work for video generation in this version. That is kept on hold for Version 2 of the project. Also, the agent works in real-time streaming, and the images kept in `public/mock/` folder are only for mock mode. 
 
 ---
 
