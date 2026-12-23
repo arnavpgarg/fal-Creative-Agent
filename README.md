@@ -5,6 +5,8 @@
 A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images. Built for the GoStudio.ai Product Engineering Intern assignment.
 
 - Live link: [LIVE LINK]
+(Use username: user@example.com
+ Use password: crimson-sword-1112)
 - Demo video: 
 
 ---
