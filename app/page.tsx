@@ -17,7 +17,6 @@ const estimatedProgress = (elapsedMs: number) => 90 * (1 - Math.exp(-elapsedMs /
 
 const EXAMPLES = [
   "A product photo of a blue ceramic mug",
-  "A 5-second video of waves at sunset",
   "Make this photo look like a watercolor painting",
   "A logo for a coffee shop",
 ];
@@ -502,6 +501,17 @@ export default function Home() {
           </button>
           <h1 className="text-sm font-semibold">Creative Studio</h1>
           {mock && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">Mock mode: sample results</span>}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              await fetch("/api/logout", { method: "POST" });
+              window.location.assign("/login"); // full reload: the page may be a cached prerender
+            }}
+            className={"ml-auto rounded-lg px-2 py-1 text-xs text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800 " + FOCUS}
+          >
+            Log out
+          </button>
         </header>
         <div className="flex-1 overflow-y-auto px-4 py-6" ref={listRef} onScroll={onListScroll}>
           <div className="mx-auto flex max-w-2xl flex-col gap-4">

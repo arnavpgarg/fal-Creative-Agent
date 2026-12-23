@@ -138,8 +138,11 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
   }
 }
 
-// SDK's AgentRequest has no instructions/system field; steer via prompt text.
-const styleRule =
+// AgentRequest has no instructions/system field and no model allowlist (its
+// generation_settings_overrides only *hint* a single preferred model per task),
+// so steer via prompt text.
+const rules =
+  "Images only — video is not available. Use only these models: fal-ai/flux/schnell, fal-ai/flux/dev, google/nano-banana-2.1, openai/gpt-image-2 (edits: google/nano-banana-2.1/edit, openai/gpt-image-2/edit). " +
   "If the user asks to change or apply a style but does not say which style, ask one clarification question with 3 to 4 options before generating.";
 
 export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot> {
@@ -161,8 +164,7 @@ export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot
   }
 
   try {
-    // No instructions/system field on AgentRequest; steer via prompt text instead.
-    const prompt = `If the user asks to change or apply a style but does not say which style, ask one clarification question with 3 to 4 options before generating. ${input.prompt}`;
+    const prompt = `${rules} ${input.prompt}`;
     const request: AgentRequest = input.imageUrl
       ? {
         input: [

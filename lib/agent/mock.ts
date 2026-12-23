@@ -77,7 +77,7 @@ export async function* mockAgent(input: AgentInput): AsyncIterable<AgentSnapshot
   }
 
   if (isVideo) {
-    yield { status: "done", text: "I've created a video for you.", media: [{ kind: "video", url: "/mock/sample.mp4" }], progress: 100, conversationId };
+    yield { status: "done", text: "Video isn't available in this version — I can make images instead.", media: [], progress: 100, conversationId };
     return;
   }
 
