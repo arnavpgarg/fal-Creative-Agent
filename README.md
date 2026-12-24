@@ -5,9 +5,7 @@
 A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images. Built for the GoStudio.ai Product Engineering Intern assignment.
 
 - Live link: https://fal-creative-agent-alpha.vercel.app/
-(Use username: user@example.com
- Use password: crimson-sword-1112)
-- Demo video: 
+- Demo video: https://youtu.be/HJIAxFe5PF8?si=kvByh3Ch1s5HybLK 
 
 ---
 
@@ -44,8 +42,8 @@ A user logs in, types a request, watches the agent work, and gets an image back 
 Requirements: Node.js 22.22 or later (needed by the fal Agent SDK) and npm.
 
 ```bash
-git clone [REPO URL]
-cd fal-creative-agent
+git clone https://github.com/arnavpgarg/fal-Creative-Agent.git 
+cd fal-Creative-Agent
 npm install
 ```
 
@@ -162,22 +160,16 @@ You should see one JSON snapshot per line, ending with `"status":"done"` and a m
 
 ## Status and known limitations
 
-- **Real-mode status:** Tested with the GoStudio-provided fal key on [DATE]: [LIST ONLY WHAT YOU RAN, for example "text-to-image worked; image edit worked; the style question was / was not asked by the agent"]. Anything not listed here has not been tested against the live service.
+- **Real-mode status:** Tested with the GoStudio-provided fal key on 23/12/2026: Tested with image creation, image editing, follow-up questions, graceful errors. Anything not listed here has not been tested against the live service.
 - **fal Agent SDK is alpha.** This project uses `@fal-ai/client@1.11.0-alpha.4`. Method names and response shapes may change.
 - **The provided key expires on 29 December 2026.** After that the hosted app cannot generate images. Mock mode still runs the full interface.
 - **Image-only.** The provided key has no video models, so video generation and video or URL attachments are in Version 2.
 - **The agent may choose instead of asking.** When a request is vague, the real agent sometimes picks a style itself rather than asking. The question flow is fully built and shown in mock mode.
-- **Approval steps are not supported.** If the agent asks for an approval, the app shows a message instead of an approve button.
+- **Approval steps are untested.** If the agent asks for an approval, the app shows a message instead of an approve button.
 - **Only the first question is shown** if the agent asks several at once.
 - **Shared login, soft request limit.** One login is shared by all reviewers. The 30-request limit is stored in the session cookie, so logging out and back in resets it. It slows accidental overuse; it is not strong abuse protection.
 - **History is per browser.** It is stored in `localStorage`, so it does not follow you across browsers or devices.
-- **fal image links can expire.** Old chats may show a broken image after fal's links expire.
-
----
-
-## Version 1- Final Status
-
-The agent works smoothly. The users' can login with the given ID and password. On prompting the agent, it generates the image asked for, can edit them as well by asking follow-up questions, then changing there style accordingly. The agent does not work for video generation in this version. That is kept on hold for Version 2 of the project. Also, the agent works in real-time streaming, and the images kept in `public/mock/` folder are only for mock mode. 
+- **fal image links can expire.** Old chats may show a broken image after fal's links expire. 
 
 ---
 
