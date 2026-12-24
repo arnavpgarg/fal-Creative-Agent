@@ -142,7 +142,7 @@ async function* answerAndStream(input: AgentInput): AsyncGenerator<AgentSnapshot
 // generation_settings_overrides only *hint* a single preferred model per task),
 // so steer via prompt text.
 const rules =
-  "Images only — video is not available. Use only these models: fal-ai/flux/schnell, fal-ai/flux/dev, google/nano-banana-2.1, openai/gpt-image-2 (edits: google/nano-banana-2.1/edit, openai/gpt-image-2/edit).";
+  "Images only — video is not available. Use only these models: fal-ai/flux/schnell, fal-ai/flux/dev, google/nano-banana-2.1, openai/gpt-image-2 (edits: google/nano-banana-2.1/edit, openai/gpt-image-2/edit). Before generating, if a request leaves out a detail that would clearly change the result, ask one short clarification question and offer 3 to 4 suggested options of your own. If the request is already specific, generate straight away.";
 
 export async function* falAgent(input: AgentInput): AsyncGenerator<AgentSnapshot> {
   const fail = (err: unknown): AgentSnapshot => ({
