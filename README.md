@@ -7,7 +7,7 @@ A chat web app where you describe what you want and an AI agent, built on the fa
 - Live link: https://fal-creative-agent-alpha.vercel.app/
 (Use username: user@example.com
  Use password: crimson-sword-1112)
-- Demo video: 
+- Demo video: https://youtu.be/HJIAxFe5PF8?si=kvByh3Ch1s5HybLK 
 
 ---
 
