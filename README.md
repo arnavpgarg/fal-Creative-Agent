@@ -93,11 +93,11 @@ Set `USE_MOCK=true` and type these prompts to exercise each state:
 
 | Prompt | What the mock does |
 | --- | --- |
-| anything else | Progress card for roughly 8 to 10 seconds, then a sample image |
 | contains `style` | A short wait, then a question with option buttons, then an image after you answer |
 | contains `fail` | Fails partway through, to show the error card and Retry |
 | a word matching a file in `public/mock/` (for example `bike`) | Returns that file |
 | with an attached image | Returns the attached image as the "edited" result |
+| anything else | Progress card for roughly 8 to 10 seconds, then a sample image |
 
 Video requests ("make a video of...") are declined before they reach either agent, in mock and real mode alike.
 
@@ -160,11 +160,11 @@ You should see one JSON snapshot per line, ending with `"status":"done"` and a m
 
 ## Status and known limitations
 
-- **Real-mode status:** Tested with the GoStudio-provided fal key on 23/12/2026: Tested with image creation, image editing, follow-up questions, graceful errors. Anything not listed here has not been tested against the live service.
+- **Real-mode status:** Tested on the hosted app with the GoStudio-provided fal key on 23 to 24 December 2026: text-to-image, image editing, and a clarifying question answered by the real agent. Video requests are declined by design. Anything not listed here has not been tested against the live service.
 - **fal Agent SDK is alpha.** This project uses `@fal-ai/client@1.11.0-alpha.4`. Method names and response shapes may change.
 - **The provided key expires on 29 December 2026.** After that the hosted app cannot generate images. Mock mode still runs the full interface.
 - **Image-only.** The provided key has no video models, so video generation and video or URL attachments are in Version 2.
-- **The agent may choose instead of asking.** When a request is vague, the real agent sometimes picks a style itself rather than asking. The question flow is fully built and shown in mock mode.
+- **The agent decides when to ask.** The real agent asked a clarifying question for a colour change, but for a vague "change the style" request it chose a style itself and offered alternatives in its reply. The question flow is also shown in mock mode.
 - **Approval steps are untested.** If the agent asks for an approval, the app shows a message instead of an approve button.
 - **Only the first question is shown** if the agent asks several at once.
 - **Shared login, soft request limit.** One login is shared by all reviewers. The 30-request limit is stored in the session cookie, so logging out and back in resets it. It slows accidental overuse; it is not strong abuse protection.
