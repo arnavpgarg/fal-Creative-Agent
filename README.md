@@ -5,6 +5,11 @@
 A chat web app where you describe what you want and an AI agent, built on the fal Agent SDK, creates or edits images. Built for the GoStudio.ai Product Engineering Intern assignment.
 
 - Live link: https://fal-creative-agent-alpha.vercel.app/
+<<<<<<< HEAD
+=======
+(Use username: user@example.com
+ Use password: crimson-sword-1112)
+>>>>>>> def0f745dc4d656dc2d8d78dd91b9bf598e00401
 - Demo video: https://youtu.be/HJIAxFe5PF8?si=kvByh3Ch1s5HybLK 
 
 ---
